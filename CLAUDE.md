@@ -4,46 +4,102 @@ This file provides guidance for AI assistants (and developers) working in this r
 
 ## Project Overview
 
-**autokabala-listener** is a listener service for AutoKabala (automated receipt/invoice processing). The project is currently in its initial setup phase with no source code yet.
+**AutoKabalaListener** is an Android app that automates receipt generation via the iCount API.
+It listens for payment screenshots shared from apps like Bit or Paybox, uses on-device OCR to
+extract the sender's name and payment amount, then creates a receipt in iCount.
 
-## Repository Status
+## Tech Stack
 
-This repository was newly initialized and does not yet contain application code. This CLAUDE.md should be updated as the project takes shape.
+| Layer        | Library / Tool                          |
+|--------------|-----------------------------------------|
+| UI           | Jetpack Compose + Material 3            |
+| Language     | Kotlin with Coroutines & Flow           |
+| Networking   | Ktor (Android engine + JSON plugin)     |
+| Local DB     | Room (KSP-generated DAOs)              |
+| OCR          | Google ML Kit Text Recognition v2       |
+| Build        | AGP 8.3.2, Gradle 8.7, Kotlin 1.9.23  |
+
+## Key Architecture Decisions
+
+### ML Kit Hebrew OCR
+
+`com.google.mlkit:text-recognition-hebrew` **does not exist** as an official artifact.
+The class `HebrewTextRecognizerOptions` is not part of any ML Kit release.
+
+The correct dependency is the standard on-device recogniser:
+
+```
+com.google.mlkit:text-recognition:16.0.0   (resolves from google() Maven repo)
+```
+
+Hebrew characters (U+05D0–U+05EA) present in payment screenshots are extracted
+via regex post-processing on the raw OCR text blocks. This works reliably for
+mixed Hebrew/numeric content found in Bit and Paybox notifications.
+See `PaymentOcrParser.kt` for the implementation.
+
+### Share Intent Flow
+
+1. User shares a screenshot from Bit / Paybox via the Android share sheet.
+2. `MainActivity` receives `ACTION_SEND` (image/* MIME) in `onCreate` or `onNewIntent`.
+3. The image URI is passed to `MainViewModel.parseImageFromUri()`.
+4. `PaymentOcrParser.parseImage()` runs on-device OCR via ML Kit.
+5. `ParsedPayment(senderName, amount)` is persisted to Room and displayed in the UI.
+6. User taps "Create Receipt" → `ReceiptApiClient` calls iCount API.
+
+### iCount Credentials
+
+`ReceiptApiClient` requires `ICountCredentials(cid, user, pass)`.
+Set `viewModel.iCountCredentials = ICountCredentials(...)` at app startup
+(e.g., from `SharedPreferences` or a settings screen — to be added).
 
 ## Development Conventions
 
 ### Branch Strategy
 
-- Feature branches should follow the pattern `claude/<descriptor>` or `feature/<descriptor>`.
-- The default development branch is determined by the repository settings.
+- Feature branches: `claude/<descriptor>` or `feature/<descriptor>`.
 - Always push with `git push -u origin <branch-name>`.
 
 ### Commit Messages
 
-- Use clear, descriptive commit messages.
-- Prefer imperative mood (e.g., "Add listener endpoint" not "Added listener endpoint").
+- Imperative mood: "Add listener endpoint" not "Added listener endpoint".
 
-### Code Style
+### Build & Run
 
-- To be determined once the tech stack is chosen and linting/formatting tools are configured.
-
-## Getting Started
-
-> **Note:** No build or run instructions are available yet. Update this section once the project scaffolding is in place.
-
-## Testing
-
-> **Note:** No test framework has been configured yet. Update this section when tests are added.
+```bash
+# Requires Android Studio Hedgehog or newer / Android SDK 34
+./gradlew assembleDebug
+```
 
 ## Project Structure
 
 ```
 autokabala-listener/
-├── CLAUDE.md          # This file — AI assistant guidance
-└── (no other files yet)
+├── gradle/
+│   ├── libs.versions.toml          # Version catalog (all dependency coordinates)
+│   └── wrapper/gradle-wrapper.properties
+├── app/
+│   ├── build.gradle.kts
+│   └── src/main/
+│       ├── AndroidManifest.xml     # SEND intent-filter for image sharing
+│       ├── res/values/
+│       │   ├── strings.xml
+│       │   └── themes.xml
+│       └── java/com/autokabala/listener/
+│           ├── MainActivity.kt     # Handles shared image URI (onCreate + onNewIntent)
+│           ├── MainViewModel.kt    # Orchestrates OCR → Room → iCount
+│           ├── MainScreen.kt       # Compose UI
+│           ├── PaymentOcrParser.kt # ML Kit OCR + Hebrew regex extraction
+│           ├── ReceiptApiClient.kt # iCount API v3 (client lookup + doc creation)
+│           ├── data/
+│           │   ├── PaymentRecord.kt    # Room entity
+│           │   ├── PaymentDao.kt       # DAO
+│           │   └── PaymentDatabase.kt  # Singleton RoomDatabase
+│           └── ui/theme/
+│               └── Theme.kt        # MaterialTheme with dynamic colour
+├── build.gradle.kts
+├── settings.gradle.kts
+└── CLAUDE.md
 ```
-
-> Update this tree as the project grows.
 
 ## Key Reminders for AI Assistants
 
@@ -51,4 +107,5 @@ autokabala-listener/
 2. **Minimal changes.** Only make changes that are directly requested or clearly necessary.
 3. **No over-engineering.** Avoid adding features, abstractions, or "improvements" beyond what is asked.
 4. **Security first.** Do not introduce command injection, XSS, SQL injection, or other OWASP Top 10 vulnerabilities.
-5. **Update this file.** When significant project structure, tooling, or conventions change, update CLAUDE.md to reflect the current state.
+5. **Do not invent ML Kit artifacts.** Only use documented, resolvable artifact coordinates.
+6. **Update this file.** When significant project structure, tooling, or conventions change, update CLAUDE.md.

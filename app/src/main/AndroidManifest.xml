@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AutoKabalaListener">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.AutoKabalaListener">
+
+            <!-- Standard launcher entry point -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!--
+                Share-image intent filter.
+                This makes AutoKabala Listener appear in the system Share sheet
+                whenever the user shares a single image (image/*) from any app —
+                including Bit, Paybox, or the Photos gallery.
+
+                Flow:
+                  1. User taps Share on a payment-approval screenshot in Bit/Paybox.
+                  2. Android delivers ACTION_SEND with EXTRA_STREAM = <image URI>.
+                  3. MainActivity.handleIncomingShareIntent() picks up the URI.
+                  4. The URI is passed to PaymentOcrParser.parseImage() via the VM.
+                  5. Extracted details (sender name + amount) populate the screen.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+
+        </activity>
+    </application>
+
+</manifest>
